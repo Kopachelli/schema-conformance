@@ -1,5 +1,7 @@
 # schema-conformance
 
+[![npm](https://img.shields.io/npm/v/schema-conformance)](https://www.npmjs.com/package/schema-conformance) [![minzip](https://img.shields.io/bundlephobia/minzip/schema-conformance)](https://bundlephobia.com/package/schema-conformance) [![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](https://www.npmjs.com/package/schema-conformance?activeTab=dependencies)
+
 Shared conformance corpus and diagnostic engine for **AI tool-schema conversions**.
 
 > *"Does this tool definition still mean the same thing after passing through a schema library, SDK, gateway, and model provider?"*
@@ -54,3 +56,10 @@ npm test
 ```
 
 Zero runtime dependencies. Works in Node and browsers (pure TypeScript).
+
+## Related packages
+
+- [bounded-json](https://github.com/Kopachelli/bounded-json) — adversarial JSON parsing
+- [workspace-edit](https://github.com/Kopachelli/workspace-edit) — atomic file edits
+
+All by the same author; zero dependencies, MIT.

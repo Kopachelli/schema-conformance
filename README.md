@@ -11,7 +11,7 @@ Provider and gateway pipelines silently drop JSON Schema constraints — array b
 ## Usage
 
 ```ts
-import { checkConversion, findCounterexample, profileConverter, runCorpus } from 'schema-conformance';
+import { checkConversion, diffToolList, findCounterexample, profileConverter, runCorpus } from 'schema-conformance';
 
 // Audit one conversion.
 const diagnostics = checkConversion(originalSchema, convertedSchema);
@@ -26,6 +26,11 @@ runCorpus();
 // Profile your own converter against the corpus in CI.
 const results = profileConverter((schema) => myConverter(schema));
 // results[i].passed === false means a supported constraint was lost.
+
+// Diff two MCP `tools/list` snapshots — the PR contract check.
+const changes = diffToolList(beforeSnapshot.tools, afterSnapshot.tools);
+// → [{ code: 'annotation-changed', tool: 'run_menu_action',
+//      path: '$.annotations.destructiveHint', before: false, after: true, ... }]
 ```
 
 ## What it checks
@@ -40,6 +45,22 @@ const results = profileConverter((schema) => myConverter(schema));
 Supported keywords: `type`, `enum`, `const`, `required`, `properties`, `additionalProperties`, `items` (schema and tuple forms), `minItems`/`maxItems`, `uniqueItems`, `minLength`/`maxLength`, `pattern`, `minimum`/`maximum`, `exclusiveMinimum`/`exclusiveMaximum` (both draft forms), `multipleOf`, `minProperties`/`maxProperties`. Annotation keywords (`title`, `description`, `format`, `$schema`, …) are ignored.
 
 `validate(value, schema)` implements the matching validation subset, and `findCounterexample` uses bounded probe generation (`sample`) to produce a concrete value the original accepted but the conversion rejects — evidence, not just a diff.
+
+## Diffing `tools/list` snapshots
+
+`diffToolList(before, after)` compares two MCP `tools/list` results — the contract a server presents to clients — and reports every visible change. Built for PR checks: capture the list at the merge base and the PR head, then fail or annotate the build on what shifted. See [examples/tool-contract-pr-check.mjs](examples/tool-contract-pr-check.mjs).
+
+Reported change codes:
+
+- `tool-added` / `tool-removed` — removal is breaking for every client that calls it
+- `annotation-changed` — any annotation value change, with before/after (e.g. `destructiveHint: false → true`), including keys appearing or disappearing
+- `metadata-changed` — `title` / `description` edits
+- `schema-regression` — a constraint in `inputSchema`/`outputSchema` was dropped or altered, per `checkConversion(before, after)`, with full paths
+- `schema-changed` — schemas differ without detected constraint loss (typically added/tightened constraints); informational, not breaking
+
+Semantics are deliberately asymmetric: annotations and metadata are reported symmetrically because any change is review-worthy even when intentional, while schemas are checked directionally for fidelity loss.
+
+`SURFACE_FIXTURES` ships captured before/after pairs from real production servers — currently the `indesign_run_menu_action` annotation flip from [adobe-mcp](https://github.com/zachshallbetter/adobe-mcp) commit `8a19a4b`, with schema verbatim and annotation values derived through the server's own compile logic. Use the fixtures to test your own diff tooling against payloads that actually shipped.
 
 ## Guarantees and limits
 

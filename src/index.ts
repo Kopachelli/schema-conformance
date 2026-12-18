@@ -5,6 +5,8 @@ import { validate } from './validate.js';
 import type { CorpusCase, CounterExample, Diagnostic, ProfileResult, Schema } from './types.js';
 
 export { checkConversion } from './check.js';
+export { diffToolList } from './toolsurface.js';
+export { SURFACE_FIXTURES } from './fixtures.js';
 export { validate } from './validate.js';
 export { sample } from './sample.js';
 export { CORPUS } from './corpus.js';
@@ -16,6 +18,8 @@ export type {
   ProfileResult,
   Schema,
 } from './types.js';
+export type { SurfaceChange, SurfaceChangeCode, ToolEntry } from './toolsurface.js';
+export type { SurfaceFixture } from './fixtures.js';
 
 function sameCodes(a: Diagnostic[], b: string[]): boolean {
   const got = [...new Set(a.map((d) => d.code))].sort();

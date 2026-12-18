@@ -34,10 +34,11 @@ if (changes.length === 0) {
 const RANK = { breaking: 0, review: 1, info: 2 };
 changes.sort((a, b) => RANK[a.severity] - RANK[b.severity]);
 
+const show = (v) => (v === undefined ? '(absent)' : JSON.stringify(v));
 for (const c of changes) {
   const vals =
     c.before !== undefined || c.after !== undefined
-      ? ` (${JSON.stringify(c.before)} → ${JSON.stringify(c.after)})`
+      ? ` (${show(c.before)} → ${show(c.after)})`
       : '';
   console.log(`${c.severity.padEnd(9)} ${c.code.padEnd(20)} ${c.tool} ${c.path}${vals}`);
 }

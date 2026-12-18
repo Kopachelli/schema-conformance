@@ -1,6 +1,6 @@
 {
   "name": "schema-conformance",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shared conformance corpus and diagnostic engine for AI tool-schema conversions across SDKs and providers.",
   "keywords": [
     "json-schema",
@@ -22,7 +22,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "examples"
   ],
   "engines": {
     "node": ">=18"

@@ -1,16 +1,15 @@
 /**
  * PR contract check for MCP servers: diff the server's `tools/list` output
- * between the merge base and the PR head, print what changed, fail on
- * regressions.
+ * between the merge base and the PR head, print what changed with its
+ * client-impact severity, fail on breaking changes.
  *
  * Wire it in CI by capturing the list twice — once with the base ref's build,
- * once with the PR's — however your server exposes it (stdio, HTTP). This
- * example uses two inline snapshots for clarity.
+ * once with the PR's — using capture-tool-list.mjs. A ready-made workflow
+ * template lives in examples/tool-contracts.yml.
+ *
+ * Usage: node tool-contract-pr-check.mjs before.json after.json
  */
 import { diffToolList } from 'schema-conformance';
-
-// const before = await listTools(baseBuild);
-// const after = await listTools(prBuild);
 import { readFileSync } from 'node:fs';
 
 const [beforeFile, afterFile] = process.argv.slice(2);
@@ -32,19 +31,23 @@ if (changes.length === 0) {
   process.exit(0);
 }
 
+const RANK = { breaking: 0, review: 1, info: 2 };
+changes.sort((a, b) => RANK[a.severity] - RANK[b.severity]);
+
 for (const c of changes) {
   const vals =
     c.before !== undefined || c.after !== undefined
       ? ` (${JSON.stringify(c.before)} → ${JSON.stringify(c.after)})`
       : '';
-  console.log(`${c.code.padEnd(20)} ${c.tool} ${c.path}${vals}`);
+  console.log(`${c.severity.padEnd(9)} ${c.code.padEnd(20)} ${c.tool} ${c.path}${vals}`);
 }
 
-// Breaking classes fail the build; informational ones (tool-added,
-// metadata-changed, schema-changed) are printed but do not.
-const breaking = changes.filter((c) => c.code === 'tool-removed' || c.code === 'schema-regression');
+// Severity decides the exit code: breaking fails the build, review/info are printed for humans.
+const breaking = changes.filter((c) => c.severity === 'breaking');
+const review = changes.filter((c) => c.severity === 'review');
+console.log('');
 if (breaking.length > 0) {
-  console.error(`\n${breaking.length} breaking change(s) — see above`);
+  console.error(`${breaking.length} breaking, ${review.length} to review, ${changes.length} total — failing`);
   process.exit(1);
 }
-console.log(`\n${changes.length} change(s), none breaking`);
+console.log(`${changes.length} change(s), none breaking`);

@@ -48,24 +48,33 @@ Supported keywords: `type`, `enum`, `const`, `required`, `properties`, `addition
 
 ## Diffing `tools/list` snapshots
 
-`diffToolList(before, after)` compares two MCP `tools/list` results — the contract a server presents to clients — and reports every visible change. Built for PR checks: capture the list at the merge base and the PR head, then fail or annotate the build on what shifted. See [examples/tool-contract-pr-check.mjs](examples/tool-contract-pr-check.mjs).
+`diffToolList(before, after)` compares two MCP `tools/list` results — the contract a server presents to clients — and reports every visible change with a **client-impact severity**. Built for PR checks: capture the list at the merge base and the PR head, fail the build on breaking entries. Ready-made pieces: [examples/capture-tool-list.mjs](examples/capture-tool-list.mjs) snapshots any stdio server (zero-dep raw JSON-RPC, pagination-aware), [examples/tool-contract-pr-check.mjs](examples/tool-contract-pr-check.mjs) prints and exit-codes the diff, and [examples/tool-contracts.yml](examples/tool-contracts.yml) is a drop-in GitHub Actions workflow wiring both.
 
-Reported change codes:
+Reported change codes and severities:
 
-- `tool-added` / `tool-removed` — removal is breaking for every client that calls it
-- `annotation-changed` — any annotation value change, with before/after (e.g. `destructiveHint: false → true`), including keys appearing or disappearing
-- `metadata-changed` — `title` / `description` edits
-- `schema-regression` — a constraint in `inputSchema`/`outputSchema` was dropped or altered, per `checkConversion(before, after)`, with full paths
-- `schema-changed` — schemas differ without detected constraint loss (typically added/tightened constraints); informational, not breaking
+- `tool-added` (info) / `tool-removed` (**breaking** — every caller of it fails)
+- `annotation-changed` (review) — any annotation value change, with before/after (e.g. `destructiveHint: false → true`), including keys appearing or disappearing. Review-worthy even when intentional: the point is that reviewers see it.
+- `metadata-changed` (info) — `title` / `description` edits
+- `schema-tightened` / `schema-weakened` / `schema-value-changed` — constraint-level diffs inside `inputSchema`/`outputSchema`, classified bidirectionally
+- `schema-appeared` / `schema-vanished` — a whole schema was added or removed
 
-Semantics are deliberately asymmetric: annotations and metadata are reported symmetrically because any change is review-worthy even when intentional, while schemas are checked directionally for fidelity loss.
+Severity is **role-aware, because the breaking direction is opposite for input and output schemas**:
+
+| change | in `inputSchema` | in `outputSchema` |
+|---|---|---|
+| tightened (constraints added) | **breaking** — rejects previously valid calls | info — the promise got stronger |
+| weakened (constraints dropped) | review — validation degraded, no caller breaks | **breaking** — clients receive out-of-contract values |
+| value changed (`enum`, `minimum`, …) | **breaking** | **breaking** |
+
+Value changes are conservative: a narrowed enum and a widened one cannot be strictness-ordered mechanically, so both are breaking until a human looks. `inputSchema` appearing is breaking (previously unconstrained input is now rejected); vanishing is review. `outputSchema` appearing is info; vanishing is breaking.
 
 `SURFACE_FIXTURES` ships captured before/after pairs from real production servers — currently the `indesign_run_menu_action` annotation flip from [adobe-mcp](https://github.com/zachshallbetter/adobe-mcp) commit `8a19a4b`, with schema verbatim and annotation values derived through the server's own compile logic. Use the fixtures to test your own diff tooling against payloads that actually shipped.
 
 ## Guarantees and limits
 
-- Directional: it detects losses **relative to the original**. Constraints a converter adds are not reported (they surface via `findCounterexample` instead).
-- It covers the keyword subset above — not full JSON Schema. Unknown keywords are ignored on both sides.
+- Directional: it detects losses **relative to the original**. Constraints a converter adds are not reported (they surface via `findCounterexample` instead). `diffToolList` runs the comparison in both directions, so additions surface there as `schema-tightened`.
+- It covers the keyword subset above — not full JSON Schema. Unknown keywords (including newer spec additions like `execution`) are ignored on both sides.
+- Keyword interactions are out of scope: dropping a property under `additionalProperties: false` is reported as a plain drop, not as the effective tightening it really is. When in doubt the classification is conservative, and the before/after values are always in the output for human review.
 - `findCounterexample` is bounded sampling: `null` means "no counterexample found", not "schemas are equivalent".
 - Intended as a **development dependency**: run it in converter/SDK test suites, not on production request paths.
 

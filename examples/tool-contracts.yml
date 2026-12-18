@@ -1,0 +1,77 @@
+# PR contract check for MCP servers — drop-in workflow template.
+#
+# What it does: builds your server at the PR head and at the merge base,
+# captures `tools/list` from both over stdio, and diffs the two snapshots
+# with schema-conformance. The log shows every contract change with its
+# client-impact severity; the build fails on breaking changes. Both
+# snapshots and the diff upload as an artifact.
+#
+# Setup: copy to .github/workflows/tool-contracts.yml and adjust the two
+# marked spots — the build command and the server start command.
+# schema-conformance is installed once into a scratch prefix, so this works
+# even before your base branch carries the dependency.
+
+name: Tool contract
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SCC: ${{ github.workspace }}/scc/node_modules/schema-conformance/examples
+
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install schema-conformance
+        run: npm i --prefix "${{ github.workspace }}/scc" --no-save schema-conformance@0.3
+
+      # ---------- PR head ----------
+      - uses: actions/checkout@v4
+        with:
+          path: head
+
+      # EDIT: whatever installs and builds your server.
+      - name: Build head
+        run: |
+          cd head
+          npm ci
+          npm run build --if-present
+
+      # EDIT: the command that starts your server over stdio —
+      # everything after `--` is the server command line.
+      - name: Capture head tools/list
+        run: node "$SCC/capture-tool-list.mjs" -- node head/dist/index.js > head-tools.json
+
+      # ---------- merge base ----------
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Build base
+        run: |
+          cd base
+          npm ci
+          npm run build --if-present
+
+      # EDIT: same server command, pointed at the base build.
+      - name: Capture base tools/list
+        run: node "$SCC/capture-tool-list.mjs" -- node base/dist/index.js > base-tools.json
+
+      # ---------- diff ----------
+      - name: Diff the contract
+        run: node "$SCC/tool-contract-pr-check.mjs" base-tools.json head-tools.json | tee contract-diff.txt
+
+      - name: Upload snapshots and diff
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tool-contracts
+          path: |
+            base-tools.json
+            head-tools.json
+            contract-diff.txt
+          retention-days: 30
